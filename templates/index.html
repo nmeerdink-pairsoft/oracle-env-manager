@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Oracle Environment Manager</title>
+  <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.js"></script>
+  <link rel="stylesheet" href="/static/css/style.css" />
+</head>
+<body>
+
+<!-- ────────────────────────────────────────────────────────── -->
+<!-- Header                                                     -->
+<!-- ────────────────────────────────────────────────────────── -->
+<header class="app-header">
+  <div class="header-inner">
+    <div class="header-brand">
+      <i data-lucide="database" class="brand-icon"></i>
+      <span class="brand-title">Oracle Env Manager</span>
+    </div>
+    <nav class="header-nav">
+      <button class="nav-btn active" data-view="environments">
+        <i data-lucide="layout-grid"></i> Environments
+      </button>
+      <button class="nav-btn" data-view="servers">
+        <i data-lucide="server"></i> Database Servers
+      </button>
+      <button class="nav-btn" data-view="log">
+        <i data-lucide="scroll-text"></i> Activity Log
+      </button>
+    </nav>
+    <div class="header-actions">
+      <button class="btn btn-primary" id="btn-add-env">
+        <i data-lucide="plus"></i> Add Environment
+      </button>
+    </div>
+  </div>
+</header>
+
+<!-- ────────────────────────────────────────────────────────── -->
+<!-- Main                                                       -->
+<!-- ────────────────────────────────────────────────────────── -->
+<main class="app-main">
+
+  <!-- ── Environments view ─────────────────────────────────── -->
+  <section id="view-environments" class="view active">
+
+    <div class="toolbar">
+      <div class="search-wrap">
+        <i data-lucide="search" class="search-icon"></i>
+        <input type="text" id="search-input" placeholder="Search customer, environment, host…" />
+      </div>
+      <div class="filter-group">
+        <label>Type</label>
+        <select id="filter-type">
+          <option value="">All</option>
+          <option value="production">Production</option>
+          <option value="staging">Staging</option>
+          <option value="uat">UAT</option>
+          <option value="test">Test</option>
+          <option value="development">Development</option>
+        </select>
+      </div>
+      <button class="btn btn-ghost" id="btn-refresh" title="Refresh">
+        <i data-lucide="refresh-cw"></i>
+      </button>
+    </div>
+
+    <!-- Summary bar -->
+    <div id="summary-bar" class="summary-bar hidden">
+      <span id="summary-total"></span>
+      <span id="summary-types"></span>
+    </div>
+
+    <!-- Customer groups -->
+    <div id="env-grid" class="env-grid">
+      <div class="loading-state">
+        <i data-lucide="loader-circle" class="spin"></i>
+        <span>Loading environments…</span>
+      </div>
+    </div>
+
+  </section>
+
+  <!-- ── Database Servers view ────────────────────────────── -->
+  <section id="view-servers" class="view">
+    <div class="toolbar">
+      <h2 class="section-title">Database Server Templates</h2>
+      <button class="btn btn-primary" id="btn-add-server">
+        <i data-lucide="plus"></i> Add Server
+      </button>
+      <button class="btn btn-ghost" id="btn-refresh-servers">
+        <i data-lucide="refresh-cw"></i> Refresh
+      </button>
+    </div>
+    <div id="servers-grid" class="servers-grid">
+      <div class="loading-state">
+        <i data-lucide="loader-circle" class="spin"></i>
+        <span>Loading servers…</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── Activity Log view ─────────────────────────────────── -->
+  <section id="view-log" class="view">
+    <div class="toolbar">
+      <h2 class="section-title">Activity Log</h2>
+      <button class="btn btn-ghost" id="btn-refresh-log">
+        <i data-lucide="refresh-cw"></i> Refresh
+      </button>
+    </div>
+    <div class="log-table-wrap">
+      <table class="log-table">
+        <thead>
+          <tr>
+            <th>Time</th>
+            <th>Customer</th>
+            <th>Environment</th>
+            <th>Command</th>
+            <th>Status</th>
+            <th>Duration</th>
+          </tr>
+        </thead>
+        <tbody id="log-body">
+          <tr><td colspan="6" class="empty-cell">Loading…</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+</main>
+
+<!-- ────────────────────────────────────────────────────────── -->
+<!-- Modal – Run Command                                        -->
+<!-- ────────────────────────────────────────────────────────── -->
+<div id="modal-command" class="modal-backdrop hidden">
+  <div class="modal">
+    <div class="modal-header">
+      <div>
+        <h2 class="modal-title" id="cmd-modal-title">Run Command</h2>
+        <p class="modal-subtitle" id="cmd-modal-subtitle"></p>
+      </div>
+      <button class="modal-close" data-close="modal-command"><i data-lucide="x"></i></button>
+    </div>
+
+    <div class="modal-body">
+      <!-- Predefined command buttons -->
+      <div class="cmd-section">
+        <h3 class="cmd-section-title">
+          <i data-lucide="zap"></i> Quick Commands
+        </h3>
+        <div id="cmd-buttons" class="cmd-buttons">
+          <!-- populated by JS -->
+        </div>
+      </div>
+
+      <div class="divider"><span>or run custom SQL</span></div>
+
+      <!-- Ad-hoc SQL -->
+      <div class="cmd-section">
+        <h3 class="cmd-section-title">
+          <i data-lucide="terminal"></i> Ad-hoc SQL Query
+        </h3>
+        <textarea id="adhoc-sql" class="sql-editor"
+                  placeholder="SELECT * FROM dual"></textarea>
+        <div class="adhoc-actions">
+          <button class="btn btn-secondary" id="btn-run-adhoc">
+            <i data-lucide="play"></i> Run SQL
+          </button>
+        </div>
+      </div>
+
+      <!-- Result panel -->
+      <div id="result-panel" class="result-panel hidden">
+        <div class="result-header">
+          <span class="result-label">Result</span>
+          <span id="result-meta" class="result-meta"></span>
+          <button class="btn btn-ghost btn-xs" id="btn-close-result">
+            <i data-lucide="x"></i>
+          </button>
+        </div>
+        <div id="result-body" class="result-body"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ────────────────────────────────────────────────────────── -->
+<!-- Modal – Add / Edit Environment                            -->
+<!-- ────────────────────────────────────────────────────────── -->
+<div id="modal-env" class="modal-backdrop hidden">
+  <div class="modal modal-wide">
+    <div class="modal-header">
+      <h2 class="modal-title" id="env-modal-title">Add Environment</h2>
+      <button class="modal-close" data-close="modal-env"><i data-lucide="x"></i></button>
+    </div>
+    <div class="modal-body">
+      <form id="env-form" autocomplete="off">
+        <input type="hidden" id="form-env-id" />
+
+        <div class="form-grid">
+          <div class="form-group">
+            <label for="f-customer">Customer Name <span class="req">*</span></label>
+            <input type="text" id="f-customer" required placeholder="Acme Corp" />
+          </div>
+          <div class="form-group">
+            <label for="f-envname">Environment Name <span class="req">*</span></label>
+            <input type="text" id="f-envname" required placeholder="Production" />
+          </div>
+          <div class="form-group">
+            <label for="f-envtype">Type</label>
+            <select id="f-envtype">
+              <option value="production">Production</option>
+              <option value="staging">Staging</option>
+              <option value="uat">UAT</option>
+              <option value="test">Test</option>
+              <option value="development">Development</option>
+            </select>
+          </div>
+          <div class="form-group form-group-full">
+            <label for="f-db-server">Database Server Template</label>
+            <select id="f-db-server">
+              <option value="">-- Manual entry (enter details below) --</option>
+            </select>
+            <small class="form-hint">Optional: Select a pre-defined server to auto-fill connection details</small>
+          </div>
+          <div class="form-group">
+            <label for="f-host">DB Host <span class="req">*</span></label>
+            <input type="text" id="f-host" required placeholder="db-server.internal" />
+          </div>
+          <div class="form-group form-group-sm">
+            <label for="f-port">Port</label>
+            <input type="number" id="f-port" value="1521" min="1" max="65535" />
+          </div>
+          <div class="form-group">
+            <label for="f-service">Service Name <span class="req">*</span></label>
+            <input type="text" id="f-service" required placeholder="MYPDB.domain" />
+          </div>
+          <div class="form-group">
+            <label for="f-pdb">PDB Name</label>
+            <input type="text" id="f-pdb" placeholder="MYPDB (for lifecycle commands)" />
+          </div>
+          <div class="form-group">
+            <label for="f-user">DB Username <span class="req">*</span></label>
+            <input type="text" id="f-user" required placeholder="app_owner" />
+          </div>
+          <div class="form-group">
+            <label for="f-pass">DB Password <span class="req">*</span></label>
+            <input type="password" id="f-pass" placeholder="••••••••" />
+            <small id="f-pass-hint" class="form-hint hidden">Leave blank to keep existing password</small>
+          </div>
+          <div class="form-group form-group-full">
+            <label for="f-desc">Description</label>
+            <input type="text" id="f-desc" placeholder="Optional notes about this environment" />
+          </div>
+          <div class="form-group form-group-full">
+            <label for="f-tags">Tags</label>
+            <input type="text" id="f-tags" placeholder="critical, prod, eu  (comma-separated)" />
+          </div>
+        </div>
+
+        <div class="form-actions">
+          <button type="button" class="btn btn-ghost" data-close="modal-env">Cancel</button>
+          <button type="submit" class="btn btn-primary" id="btn-save-env">
+            <i data-lucide="save"></i> Save
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- ────────────────────────────────────────────────────────── -->
+<!-- Modal – Add / Edit Database Server                         -->
+<!-- ────────────────────────────────────────────────────────── -->
+<div id="modal-server" class="modal-backdrop hidden">
+  <div class="modal">
+    <div class="modal-header">
+      <h2 class="modal-title" id="server-modal-title">Add Database Server</h2>
+      <button class="modal-close" data-close="modal-server"><i data-lucide="x"></i></button>
+    </div>
+    <div class="modal-body">
+      <form id="server-form" autocomplete="off">
+        <input type="hidden" id="form-server-id" />
+
+        <div class="form-grid">
+          <div class="form-group">
+            <label for="f-server-name">Server Name <span class="req">*</span></label>
+            <input type="text" id="f-server-name" required placeholder="Production East" />
+          </div>
+          <div class="form-group form-group-full">
+            <label for="f-server-desc">Description</label>
+            <input type="text" id="f-server-desc" placeholder="e.g., Primary database cluster" />
+          </div>
+          <div class="form-group">
+            <label for="f-server-host">DB Host <span class="req">*</span></label>
+            <input type="text" id="f-server-host" required placeholder="10.20.1.110" />
+          </div>
+          <div class="form-group form-group-sm">
+            <label for="f-server-port">Port</label>
+            <input type="number" id="f-server-port" value="1521" min="1" max="65535" />
+          </div>
+          <div class="form-group">
+            <label for="f-server-service">Service Name <span class="req">*</span></label>
+            <input type="text" id="f-server-service" required placeholder="PDB.domain.com" />
+          </div>
+          <div class="form-group">
+            <label for="f-server-pdb">PDB Name</label>
+            <input type="text" id="f-server-pdb" placeholder="MYPDB (for lifecycle commands)" />
+          </div>
+          <div class="form-group form-group-full">
+            <label for="f-server-tags">Tags</label>
+            <input type="text" id="f-server-tags" placeholder="production, east (comma-separated)" />
+          </div>
+        </div>
+
+        <div class="form-actions">
+          <button type="button" class="btn btn-ghost" data-close="modal-server">Cancel</button>
+          <button type="submit" class="btn btn-primary" id="btn-save-server">
+            <i data-lucide="save"></i> Save
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- ────────────────────────────────────────────────────────── -->
+<!-- Toast notifications                                        -->
+<!-- ────────────────────────────────────────────────────────── -->
+<div id="toast-container" class="toast-container"></div>
+
+<script src="/static/js/app.js"></script>
+</body>
+</html>
